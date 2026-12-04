@@ -2,7 +2,7 @@
 Quick Step 7 iteration — loads pipeline state from run.py's cache.
 
 Usage:
-    python examples/dgb_parachute/step7.py
+    python crease_patterns/radmap/step7.py
 
 Tweak method, rbf_neighbors, etc. below and re-run; no need to redo Steps 1-6.
 Run run.py at least once first to generate pipeline_state.pkl.
@@ -12,7 +12,6 @@ import sys
 import pickle
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from pyaeroori import map_displacements, write_idisp6, write_folded_vtk
 

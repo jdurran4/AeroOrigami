@@ -1,0 +1,43 @@
+cff-version: 1.2.0
+message: "If you use AeroOrigami, please cite both the software and the paper below."
+title: "AeroOrigami"
+type: software
+version: 1.0.0
+# After the first Zenodo release, add the concept DOI here:
+# doi: 10.5281/zenodo.XXXXXXX
+license: MIT
+repository-code: "https://github.com/jdurran4/AeroOrigami"
+abstract: >-
+  Python library that turns a parachute finite-element mesh and an origami crease
+  pattern into an AERO-S fold simulation (crease-aligned surrogate with revolute and
+  spherical joints, constraints and line springs), and maps the folded configuration
+  back onto the full-order mesh for fluid-structure interaction simulations.
+keywords:
+  - origami
+  - parachute
+  - folding
+  - fluid-structure interaction
+  - AERO-S
+authors:
+  - family-names: Durrant
+    given-names: J. Taggart
+    affiliation: Stanford University
+preferred-citation:
+  type: conference-paper
+  title: "A Computational Framework for Origami-Inspired Folding in High-Fidelity Fluid–Structure Interaction Simulations"
+  authors:
+    - family-names: Durrant
+      given-names: J. Taggart
+    - family-names: Haraszti
+      given-names: Alexandra
+    - family-names: Farhat
+      given-names: Charbel
+  collection-title: "28th AIAA Aerodynamic Decelerator Systems Technology Conference"
+  publisher:
+    name: AIAA
+  conference:
+    name: "28th AIAA Aerodynamic Decelerator Systems Technology Conference"
+    city: London
+    country: GB
+  year: 2026
+  doi: 10.2514/6.2026-3849

@@ -1,0 +1,29 @@
+[build-system]
+requires = ["setuptools>=64"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aeroorigami"
+version = "1.0.0"
+description = "Origami-inspired folding of parachute FE models for AERO-S: crease-aligned surrogate construction, fold-simulation input generation, and mapping of the folded shape back to the full-order mesh."
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+    { name = "J. Taggart Durrant" },
+]
+requires-python = ">=3.10"
+# Lower bounds are versions the pipeline has been run with; requirements.txt
+# pins the tested environment.
+dependencies = [
+    "numpy>=2.3",
+    "scipy>=1.16",
+    "matplotlib>=3.10",
+    "gmsh>=4.13",
+]
+
+[project.urls]
+Repository = "https://github.com/jdurran4/AeroOrigami"
+
+[tool.setuptools]
+packages = ["pyaeroori"]

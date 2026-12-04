@@ -1,5 +1,6 @@
-numpy
-scipy
-matplotlib
-gmsh
-meshio
+# Tested environment (Python 3.12.3), used for the later journal-paper folds.
+# For a looser install, `pip install .` uses the lower bounds in pyproject.toml.
+numpy==2.5.3
+scipy==1.18.1
+matplotlib==3.11.2
+gmsh==4.15.2

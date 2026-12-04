@@ -726,11 +726,11 @@ def _write_contactsurfaces(contact: "ContactConfig", path: Path) -> None:
 
 _RUN_SH_HEADER = """\
 #!/bin/bash
-# ── Paths — update to match your cluster installation ────────────────────────
-AEROS=/home/rtezaur/codes/aero-s/build/bin/aeros
-AEROSDIR=/home/pavery/Codes/FEM
-GSLDIR=/home/tdurrant/GSL
-EIGENDIR=/home/tdurrant/eigen-3.4.0
+# ── Paths — set these in the environment, or edit the defaults below ─────────
+AEROS=${AEROS:-aeros}                      # AERO-S executable
+AEROSDIR=${AEROSDIR:-$HOME/aero-s}         # AERO-S source tree (headers for control.C)
+GSLDIR=${GSLDIR:-/usr}                     # GSL install prefix
+EIGENDIR=${EIGENDIR:-/usr/include/eigen3}  # Eigen headers
 
 # Ensure AERO-S output directories exist
 mkdir -p postpro references results
@@ -756,7 +756,7 @@ $AEROS -q fold.fem |& tee log.out
 """
 
 _RUN_SH_PARALLEL = """\
-module load openmpi/3.0.0-gcc-7.1.0
+# Load your cluster's MPI module here if needed, e.g.: module load openmpi
 $AEROS --dec --nsub {nsub} --use-scotch --exit -v 1 fold.fem
 mpirun -np {nsub} $AEROS -d {sim_name}.optDec -q fold.fem |& tee log.out
 """
@@ -783,9 +783,9 @@ _POSTPRO_SH = """\
 #SBATCH --ntasks-per-node=12
 #SBATCH --time=1:00:00
 
-# ── Paths — update to match your cluster installation ────────────────────────
-AEROS=/home/rtezaur/codes/aero-s/build/bin/aeros
-XP2EXO=/home/pavery/bin/xp2exo
+# ── Paths — set these in the environment, or edit the defaults below ─────────
+AEROS=${{AEROS:-aeros}}
+XP2EXO=${{XP2EXO:-xp2exo}}
 
 # Generate topology file and convert to Exodus for ParaView
 $AEROS -t fold.fem

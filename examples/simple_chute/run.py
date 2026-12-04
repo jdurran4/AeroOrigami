@@ -10,7 +10,6 @@ Run from the AeroOrigami root directory:
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
 from pyaeroori import load_mesh, load_creases, Region, remesh, build_surrogate, write_aeros, SimConfig, ContactConfig, add_physics, N
 from pyaeroori.plot import (

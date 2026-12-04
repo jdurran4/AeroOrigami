@@ -9,7 +9,7 @@ fold simulation runs, it maps the folded displacements back onto the original fi
 mesh for downstream FSI simulations.
 
 The library lives in the `pyaeroori` package. Users interact with it through a
-short driver script (see `examples/dgb_parachute/run.py`).
+short driver script (see `examples/simple_chute/run.py`, or the DGB drivers in `crease_patterns/`).
 
 ---
 
@@ -364,7 +364,7 @@ Four internal stages:
 ### Fast iteration on Step 7
 
 `run.py` pickles `{surrogate, mesh, config}` to `sim_files/pipeline_state.pkl`
-after Step 6. `examples/dgb_parachute/step7.py` reloads that state and re-runs
+after Step 6. `crease_patterns/<pattern>/step7.py` reloads that state and re-runs
 only the mapping with different settings (~1 s vs ~30 s for the full pipeline).
 
 ---

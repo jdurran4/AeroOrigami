@@ -1,39 +1,20 @@
 """
-DGB Parachute — AeroOrigami pipeline driver
+DGB Parachute — Radial Map Crease Pattern
 ============================================
-Runs the full 7-step AeroOrigami pipeline for the DGB parachute with Miura-Ori creases.
+Runs the full 7-step AeroOrigami pipeline for the DGB parachute (disk + band)
+with the Radial Map crease pattern.
 
-FIRST-TIME SETUP
-----------------
-1. Generate crease CSVs from Alexandra's raw data (one-time):
-       python examples/dgb_parachute/convert_alexandra_creases.py
-
-2. Run this script to generate AERO-S fold simulation input files (Steps 1–6)
-   and cache the pipeline state for fast Step 7 iteration:
-       python examples/dgb_parachute/run.py
-
-3. Sync to the cluster and run the fold simulation:
-       ./sync_to_cluster.sh examples/dgb_parachute dgb_v1
-       # on cluster: cd /scratch/.../dgb_v1 && sbatch run.sbatch
-
-4. After the fold simulation finishes, copy gdisplac6.xpost back to sim_files/,
-   then re-run this script (Step 7 runs automatically if the file is present).
-   To iterate on mapping settings without re-running Steps 1–6 (~30 s), use:
-       python examples/dgb_parachute/step7.py   # ~1 s, loads cached state
-
-Run all commands from the AeroOrigami root directory.
+To (re)generate the crease CSVs first:
+    python ../convert_alexandra_creases.py       # disk (from Alexandra's map_*.csv)
+    python generate_band_creases.py              # band (from the fine mesh gore seams)
 """
 
+import os
 import sys
 from pathlib import Path
 
-sys.path.insert(0, str(Path(__file__).parent.parent.parent))
 
-from pyaeroori import (
-    load_mesh, load_creases, Region, remesh, build_surrogate, write_aeros, SimConfig,
-    add_physics, N,
-    map_displacements, write_idisp6, write_folded_vtk,
-)
+from pyaeroori import *
 from pyaeroori.plot import (
     mesh_stats,
     crease_stats,
@@ -47,26 +28,29 @@ from pyaeroori.plot import (
     plot_physics,
 )
 
-HERE = Path(__file__).parent
+HERE = Path(__file__).resolve().parent
 
 # =============================================================================
 # CONFIGURATION
 # =============================================================================
 
-mesh_file        = HERE / "dgb_mesh.fem"
-disk_crease_file = HERE / "dgb_disk_creases.csv"
-band_crease_file = HERE / "dgb_band_creases.csv"
+# dgb_mesh.fem is shared across all crease-pattern variants (radmiura, radmap,
+# ...) — it lives in crease_patterns/ (or $DGB_MESH), not inside this example dir.
+mesh_file        = Path(os.environ.get("DGB_MESH", HERE.parent / "dgb_mesh.fem"))  # not distributed; see crease_patterns/README.md
+disk_crease_file = HERE / "data/radmap_disk_creases.csv"
+band_crease_file = HERE / "data/radmap_band_creases.csv"
 
-mesh_size          = 0.35    # Target element size for Gmsh remesh (Path A, meters)
+disk_mesh_size     = 100    # add_edge_midpoints guarantees crease coverage
+band_mesh_size     = 0.5    # regardless of mesh_size — see Step 3
 penalty_stiffness  = 8e8
 actuator_ramp_time = 3.0
-end_time           = 11.0
+end_time           = 6.0
 min_radius         = 0.1
 include_cables     = True
 output_dir         = HERE / "sim_files"
 
 parallel           = True    # run.sh: mpirun with a `--dec` domain decomposition, vs. serial
-nsub               = 10      # number of subdomains (only used when parallel=True)
+nsub               = 4      # number of subdomains (only used when parallel=True)
 
 # =============================================================================
 # STEP 1 — Load the original mesh
@@ -79,14 +63,15 @@ print("STEP 1 — Mesh")
 print("=" * 50)
 mesh_stats(mesh)
 
-# plot_mesh(mesh, title="DGB Parachute — Mesh (Step 1)")
+# plot_mesh(mesh, title="Radial Map — Mesh (Step 1)")
 
 # =============================================================================
 # STEP 2 — Load the crease pattern
 # =============================================================================
 
-# To convert Alexandra's original CSVs first:
-#   python examples/dgb_parachute/convert_alexandra_creases.py
+# To (re)generate the crease CSVs first:
+#   python ../convert_alexandra_creases.py
+#   python generate_band_creases.py
 
 disk_creases = load_creases(disk_crease_file)
 band_creases = load_creases(band_crease_file)
@@ -103,57 +88,53 @@ crease_stats(band_creases)
 print()
 check_crease_coverage(mesh, all_creases, tol=0.1)
 
-# plot_creases(all_creases, title="DGB Parachute — Crease Pattern (Step 2)")
+# plot_creases(all_creases, title="Radial Map — Crease Pattern (Step 2)")
 # plot_creases_on_mesh(mesh, all_creases,
-#                      title="DGB Parachute — Crease on Mesh (Step 2 alignment)")
+#                      title="Radial Map — Crease on Mesh (Step 2 alignment)")
 
 # =============================================================================
 # STEP 3 — Remesh
 # =============================================================================
+# Path A (Gmsh remesh). Disk is flat (z=47.5 plane, see convert_radmap's
+# z_offset); band is the conical strip below it (z=43.996–46.597).
 #
-# PATH B (crease-as-mesh) — default for structured patterns.
-# Disk and band share a snap map so their common rim nodes stitch.
-# Every crease vertex is a mesh node — full actuation coverage guaranteed.
-# Viewer: matplotlib plot_mesh window.
+# generate_band_creases.py's rim loops only include the corners of *drawn*
+# seams (every_nth), not every raw gore-boundary point — each band panel is
+# therefore an exact 4-vertex rectangle. Earlier this filtered to all 80 raw
+# seam endpoints, so a panel spanning 2 gore-widths picked up an extra vertex
+# at the skipped seam's rim point — genuinely off the panel's flat plane
+# (it's on the true curved rim arc, not the chord between drawn corners) —
+# and Gmsh's addPlaneSurface rejected those hexagons outright.
 #
-# PATH A (Gmsh remesh) — uncomment the block below to use instead.
-# Processes disk (planar) and band (cylindrical) in one Gmsh session.
-# Run check_mesh_crease_resolution() after to verify actuation coverage.
-# Viewer: Gmsh GUI.
+# add_edge_midpoints=True bisects every panel-boundary crease edge that
+# isn't already split (by a T-junction or a pre-split CSV row, e.g. a cable
+# attachment), guaranteeing at least one interior node per crease edge
+# regardless of mesh_size — a curve endpoint is always meshed by Gmsh,
+# unlike interior subdivision, which mesh_size only requests. Boundary-only
+# edges (rim, vent) are never bisected since they don't get joints (splitting
+# them was the cause of the earlier skewed-panel bug near the vent/outer
+# edge — fixed in remesh.py's _build_region to only bisect crease edges).
+# mesh_size can now be set purely for how much *extra* interior refinement
+# you want. check_mesh_crease_resolution() below should always report 0%
+# missing. Viewer: Gmsh GUI.
 # =============================================================================
 
-# print()
-# print("=" * 50)
-# print("STEP 3 — Remesh  [Path B: crease-as-mesh]")
-# print("=" * 50)
-
-# output_dir.mkdir(exist_ok=True)
-# disk_region = Region(disk_creases, name="disk", use_crease_mesh=True,
-#                      outward_normal=(0, 0, 1))  # disk is flat; auto-detect fails for planar surfaces
-# band_region = Region(band_creases, name="band", use_crease_mesh=True)
-#                      # band is cylindrical — outward normal auto-detected from geometry
-# coarse      = remesh(mesh, disk_region, band_region, show=True)
-
-# print(f"  Coarse mesh : {len(coarse.nodes)} nodes, "
-#       f"{len(coarse.elements)} elements, "
-#       f"{len(set(coarse.panel_map.values()))} panels")
-
-# ── Path A alternative ───────────────────────────────────────────────────────
-disk_region_a = Region(disk_creases, mesh_size=mesh_size, name="disk")
-band_region_a = Region(band_creases, mesh_size=mesh_size, name="band")
-coarse        = remesh(mesh, disk_region_a, band_region_a,
-                       out_file=str(output_dir / "origami.msh"),
-                       show=True)
+disk_region = Region(disk_creases, mesh_size=disk_mesh_size, name="disk",
+                     add_edge_midpoints=True)
+band_region = Region(band_creases, mesh_size=band_mesh_size, name="band",
+                     add_edge_midpoints=True)
+coarse      = remesh(mesh, disk_region, band_region,
+                     out_file=str(output_dir / "origami.msh"),
+                     show=True)
 print(f"  Coarse mesh : {len(coarse.nodes)} nodes, "
       f"{len(coarse.elements)} elements, "
       f"{len(set(coarse.panel_map.values()))} panels")
 print()
 check_mesh_crease_resolution(coarse, all_creases)
-# ─────────────────────────────────────────────────────────────────────────────
 
 # =============================================================================
 # STEP 4 — Build surrogate (node duplication + driver joints)
-# =============================================================================f
+# =============================================================================
 
 print()
 print("=" * 50)
@@ -165,17 +146,12 @@ surrogate = build_surrogate(
     all_creases,
     penalty_stiffness=penalty_stiffness,
     actuator_ramp_time=actuator_ramp_time,
-    fold_fraction=-0.99,
+    fold_fraction=0.95,
     split_quads=False
-    # vertex_joint_type=120,  # force spherical at all crease endpoints (research)
-    # vertex_joint_type=126,  # force revolute at all crease endpoints (Path A research)
 )
 
-# print(f"  Revolute joints : {len(surrogate.revolute_joints)}")
-# print(f"  Spherical joints: {len(surrogate.spherical_joints)}")
-
-# plot_panel_colors(coarse, surrogate, title="DGB Parachute — Panel 2-Coloring (Step 4)")
-# plot_surrogate_axes(surrogate, title="DGB Parachute — Hinge Axes (Step 4)", arrow_length=0.1)
+plot_panel_colors(coarse, surrogate, title="Radial Map — Panel 2-Coloring (Step 4)")
+plot_surrogate_axes(surrogate, title="Radial Map — Hinge Axes (Step 4)", arrow_length=0.1)
 
 # =============================================================================
 # STEP 5 — Add physics (BCs, loads, cables)
@@ -184,8 +160,9 @@ surrogate = build_surrogate(
 # NodeQuery resolves at runtime and prints matched nodes — no separate
 # node-ID lookup run needed.
 
-# For DGB cables: either name the blocks explicitly, or use all_bars=True
-# to automatically pick up every 2-node element in the original mesh.
+# Same triple-bridle / riser / cable BCs as radmiura — these attach to
+# Suspension_Lines / Riser_Line / TripleBridle_Lines blocks in the shared
+# dgb_mesh.fem and are independent of which crease pattern folds disk/band.
 
 config = add_physics(
     surrogate,
@@ -202,18 +179,24 @@ config = add_physics(
     lmpc=[
         {"type": "min_z",      "z_min":  46.7, "nodes": N.above(z=46.8)},
         {"type": "min_radius", "r_min":   min_radius}, # Defaults to use all canopy nodes
-        {"type": "radial_motion", "delta": 0.05}
+        {"type": "radial_motion", "delta": 0.02}
     ],
     cables=[
-        # Use named blocks (recommended for DGB — avoids beam elements
-        # embedded in the canopy surface).  Each chain of bar elements
-        # in the block becomes a single type-203 tension-only spring.
-        {"blocks": ["Suspension_Lines", "Vent_Lines", "Gap_Lines", "Riser_Line", "TripleBridle_Lines"], "tol": 0.05},
-        # Alternative — one block at a time:
-        # {"block": "Suspension_Lines"},
+        {"blocks": ["Suspension_Lines", "Gap_Lines", "Riser_Line", "TripleBridle_Lines"], "tol": 0.05},
+        # Vent_Lines' hub sits at the vent's true center (0,0,z), inside the
+        # excluded vent hole — no coarse node is ever expected there, unlike
+        # the default anchor_threshold=1.0 assumes. That hub is 0.7525 m
+        # (the vent radius) from the nearest real structural node, which is
+        # ALSO the exact legitimate match for one of the 80 individual
+        # Vent_Lines' own rim endpoints — with the default threshold both
+        # ends of that one line snapped to the same node, a zero-length
+        # spring that made MUMPS report structurally singular. A tighter
+        # anchor_threshold (< 0.7525) forces the hub to get its own
+        # dedicated new anchor node instead.
+        {"blocks": ["Vent_Lines"], "tol": 0.05, "anchor_threshold": 0.2},
     ],
 )
-plot_physics(surrogate, config, title="DGB Parachute — Physics Overview (Step 5)", arrow_length=0.1)
+plot_physics(surrogate, config, title="Radial Map — Physics Overview (Step 5)", arrow_length=0.1)
 
 # =============================================================================
 # STEP 6 — Write AEROS files
@@ -226,8 +209,8 @@ print("=" * 50)
 
 # Physics + simulation config:
 sim = SimConfig(
-    project_name    = "DGB_Parachute",
-    sim_name        = "dgb_fold",
+    project_name    = "RadMap_Parachute",
+    sim_name        = "radmap",
     end_time        = end_time,
     shell_E         = 1e7,
     shell_nu        = 0.4,
@@ -250,7 +233,7 @@ import pickle
 with open(output_dir / "pipeline_state.pkl", "wb") as _f:
     pickle.dump({"surrogate": surrogate, "mesh": mesh, "config": config}, _f)
 print(f"  Pipeline state cached → {output_dir / 'pipeline_state.pkl'}")
-print(f"  To iterate on Step 7 without re-running Steps 1–6, use: python examples/dgb_parachute/step7.py")
+print(f"  To iterate on Step 7 without re-running Steps 1–6, use: python radmap/step7.py")
 
 # =============================================================================
 # STEP 7 — Post-fold displacement mapping
@@ -266,7 +249,7 @@ print(f"  To iterate on Step 7 without re-running Steps 1–6, use: python examp
 #   folded_fine_mesh.vtk — deformed fine mesh for ParaView quality check
 #
 # To iterate on mapping settings without re-running Steps 1–6, edit
-# examples/dgb_parachute/step7.py and run that instead (~1 s vs ~30 s here).
+# radmap/step7.py and run that instead (~1 s vs ~30 s here).
 # =============================================================================
 
 # disp_file  = output_dir / "gdisplac6.xpost"
@@ -279,18 +262,6 @@ print(f"  To iterate on Step 7 without re-running Steps 1–6, use: python examp
 #     print("STEP 7 — Displacement mapping")
 #     print("=" * 50)
 
-#     # Two mapping methods available — swap method= to compare:
-#     #
-#     #   "rbf"         Multiquadric RBF across all coarse nodes. Smooth and
-#     #                 global, but can blur across fold lines near the vent
-#     #                 where many panels converge. More rbf_neighbors = smoother.
-#     #
-#     #   "panel_rigid" Per-panel Procrustes rigid-body transform (Kabsch SVD).
-#     #                 Correct for large-angle folds; no cross-panel averaging.
-#     #                 Best near the vent / high-curvature regions.
-#     #
-#     # Cable intermediate nodes are always reconstructed via BFS arc-length
-#     # interpolation regardless of method.
 #     displacements = map_displacements(
 #         surrogate,
 #         mesh,
